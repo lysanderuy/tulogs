@@ -28,6 +28,7 @@ data class WeekUiState(
     val dateRangeLabel: String? = null,
     val averageDuration: String? = null,
     val averageSubLabel: String? = null,
+    val averageFellAsleep: String? = null,
     val nights: List<NightUiState> = emptyList()
 )
 
@@ -38,6 +39,7 @@ data class NightUiState(
     val wake: String?,          // "06:24" — null while in progress or no log
     val duration: String?,      // "7h 22m" — null unless the session is complete
     val hasDuration: Boolean,
+    val fellAsleepIn: String?,  // "12m" — null unless screenOffTimestamp was recorded
     val barHeightFraction: Float
 )
 
@@ -68,11 +70,16 @@ class WeekViewModel @Inject constructor(
             latestLogByDate[date]?.let { log -> log.wakeTimestamp?.let { wake -> wake - log.bedtimeTimestamp } }
         }
 
+        val fellAsleepDurationsMillis = dates.mapNotNull { date ->
+            latestLogByDate[date]?.let { log -> log.screenOffTimestamp?.let { it - log.bedtimeTimestamp } }
+        }
+
         return WeekUiState(
             hasData = logs.isNotEmpty(),
             dateRangeLabel = if (logs.isEmpty()) null else buildDateRangeLabel(dates),
             averageDuration = averageDurationLabel(completedDurationsMillis),
             averageSubLabel = averageSubLabel(completedDurationsMillis.size),
+            averageFellAsleep = averageDurationLabel(fellAsleepDurationsMillis),
             nights = nights
         )
     }
@@ -82,6 +89,7 @@ class WeekViewModel @Inject constructor(
         val wake = log?.wakeTimestamp?.let { SleepTimeFormat.formatClockTime(it) }
         val durationMillis = log?.wakeTimestamp?.let { it - log.bedtimeTimestamp }
         val duration = durationMillis?.let { SleepTimeFormat.formatDuration(it) }
+        val fellAsleepIn = log?.screenOffTimestamp?.let { SleepTimeFormat.formatDuration(it - log.bedtimeTimestamp) }
         val barHeightFraction = durationMillis
             ?.let { (it.toFloat() / maxReferenceDurationMillis).coerceIn(0f, 1f) }
             ?: 0f
@@ -93,6 +101,7 @@ class WeekViewModel @Inject constructor(
             wake = wake,
             duration = duration,
             hasDuration = durationMillis != null,
+            fellAsleepIn = fellAsleepIn,
             barHeightFraction = barHeightFraction
         )
     }

@@ -54,6 +54,13 @@ fun WeekScreen(uiState: WeekUiState, modifier: Modifier = Modifier) {
                     averageDuration = uiState.averageDuration,
                     averageSubLabel = uiState.averageSubLabel
                 )
+                uiState.averageFellAsleep?.let { averageFellAsleep ->
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "Average time to fall asleep: $averageFellAsleep",
+                        style = TuLogsType.captionText
+                    )
+                }
                 Spacer(modifier = Modifier.height(28.dp))
                 BarChart(nights = uiState.nights)
                 Spacer(modifier = Modifier.height(28.dp))
@@ -193,6 +200,10 @@ private fun NightRow(night: NightUiState) {
             Text(text = night.dateLabel, style = TuLogsType.captionText, color = Paper50)
             Spacer(modifier = Modifier.height(4.dp))
             Text(text = timeRangeLabel(night), style = TuLogsType.captionText)
+            night.fellAsleepIn?.let { fellAsleepIn ->
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(text = "Fell asleep in $fellAsleepIn", style = TuLogsType.captionText)
+            }
         }
         Text(
             text = night.duration ?: "—",
