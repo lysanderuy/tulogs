@@ -1,103 +1,72 @@
 # TuLogs
 
-TuLogs is an Android sleep-tracking alarm clock that uses **NFC tags** instead of buttons to record when you actually go to bed and when you actually get up.
+TuLogs is an Android alarm clock and sleep log for people who can switch off an alarm without getting out of bed. Keep one NFC tag by the bed and another across the room. Tap the first at bedtime. In the morning, the trip to the second tag both silences the alarm and records when you got up.
 
-Instead of tapping "I'm asleep" on a screen (which you can lie about, or forget), you place two NFC stickers/tags in your home — one by your bed, one across the room (or wherever forces you to get up) — and TuLogs listens for scans:
+<table>
+  <tr>
+    <td align="center" valign="top" width="33%">
+      <img src="docs/screenshots/home.png" alt="Home showing the 08:00 alarm and the previous night’s sleep log"><br>
+      <em>Home</em>
+    </td>
+    <td align="center" valign="top" width="33%">
+      <img src="docs/screenshots/alarms.png" alt="Recurring alarms with separate schedules for weekdays and weekends"><br>
+      <em>Alarms</em>
+    </td>
+    <td align="center" valign="top" width="33%">
+      <img src="docs/screenshots/week.png" alt="Week showing an average session of 7 hours 34 minutes and a 14-minute average time to first screen-off"><br>
+      <em>Week</em>
+    </td>
+  </tr>
+</table>
 
-- **Scan the bedtime tag** → starts a sleep session and begins tracking screen-off time (a proxy for when you actually fell asleep).
-- **Scan the wake tag** → ends the session, stops any ringing alarm, and — if you woke up on your own before the alarm fired — cancels the rest of today's alarms automatically.
-
-This turns "getting out of bed to silence the alarm" into the mechanism that both stops the alarm **and** logs the data, so the sleep log stays honest without extra effort.
+These Compose previews use sample sleep records and alarms.
 
 ## Product overview
 
-| Feature | Description |
-|---|---|
-| **Alarms** | Create one-off or repeating (day-of-week) alarms. Alarms ring through a full-screen ringing activity even when the phone is locked. |
-| **NFC tag dismiss** | An alarm only stops when the registered **wake** tag is scanned. Scanning the wrong tag is detected and reflected in the ringing UI. |
-| **Sleep sessions** | Scanning the **bedtime** tag starts a session; a foreground service watches screen-off/screen-on events to estimate time-to-fall-asleep. Scanning the **wake** tag ends it. |
-| **Sleep log / history** | Past sessions (bedtime, wake time, time asleep) are viewable on a weekly view. |
-| **Tag registration** | A dedicated screen to register which physical NFC tag acts as "bedtime" and which acts as "wake," with scan-to-confirm feedback. |
-| **Accounts** | Firebase Authentication (email/password) scopes alarms, tags, and sleep logs per user. |
-| **Boot resilience** | Scheduled alarms are restored after a device reboot. |
-
-### Typical flow
-
-1. Sign in (Firebase Auth).
-2. Register a **bedtime** tag and a **wake** tag under Tags.
-3. Set an alarm under Alarms.
-4. At night, tap the bedtime tag → sleep session starts, screen tracking begins.
-5. Alarm rings at the scheduled time (full-screen, even locked) — or you wake up early.
-6. Tap the wake tag → alarm/session stops; if it was before the alarm, remaining alarms for today are cancelled.
-7. Review nights on the Week screen.
+| Feature | How it works |
+| --- | --- |
+| **Home** | Check the next alarm, see whether bedtime is logged and review the last completed night. |
+| **Alarms** | Set a one-time alarm for a date or repeat it on selected weekdays. The alarm plays on a loop and prompts you to tap the Wake tag. |
+| **Tags** | Register or replace the Bedtime and Wake tags by scanning them with the phone. |
+| **Early wake-up** | Close a sleep session with the Wake tag to skip any alarms still due later that day. Repeating alarms keep their future schedule. |
+| **Week** | Compare seven days of bedtime and wake times. See each night’s session length and estimated time to fall asleep, with a separate average for each measure. |
 
 ## Tech stack
 
-- **Kotlin** + **Jetpack Compose** (Material 3) for UI, single-activity navigation via `androidx-navigation-compose`
-- **Hilt** for dependency injection
-- **Room** for local persistence (alarms, sleep logs, sleep tags), with schema export for migration testing
-- **DataStore Preferences** for lightweight settings
-- **Firebase Auth** for user accounts
-- **AlarmManager** (exact alarms) + `BroadcastReceiver`/foreground `Service` for reliable alarm firing and ringing
-- **NFC (`Ndef`/tag dispatch)** for bedtime/wake tag scanning, both foreground (`enableForegroundDispatch`) and cold-start (`NfcDispatchActivity` launched by the system's `TAG_DISCOVERED` intent filter)
-- Min SDK 26, target/compile SDK 35, Java/Kotlin 17
+| Layer | Technology |
+| --- | --- |
+| Android app | Kotlin, Jetpack Compose, Material 3, Navigation Compose |
+| State and dependencies | ViewModel, Kotlin coroutines and Flow, Hilt |
+| Accounts and storage | Firebase Authentication, Room |
+| Device integration | Android NFC, AlarmManager, foreground services, notifications, MediaPlayer |
+| Testing | JUnit, AndroidX Test, Room migration testing |
 
 ## Project structure
 
-```
-app/src/main/java/com/lysanderuy/tulogs/
-├── MainActivity.kt            # Single-activity host: nav graph, auth gating, NFC intent handling
-├── TuLogsApplication.kt       # Hilt application entry point
-│
-├── alarm/                     # Alarm scheduling & ringing
-│   ├── Alarm scheduling        (AlarmScheduler, AlarmReceiver, BootReceiver)
-│   ├── Ringing UI/service       (RingingActivity, AlarmRingingService)
-│   ├── AlarmOccurrence.kt      # Computed "next fire" occurrence for an Alarm
-│   └── ScreenTrackingService.kt # Foreground service tracking screen on/off during a sleep session
-│
-├── nfc/                       # NFC tag scanning & dispatch
-│   ├── NfcForegroundDispatcher.kt / NfcTagReader.kt  # Reading UID from a scanned tag
-│   ├── NfcDispatchActivity.kt  # Entry point when a tag is scanned while app isn't foregrounded
-│   ├── WakeTagHandler.kt       # What happens when the registered "wake" tag is scanned
-│   └── BedtimeConfirmReceiver.kt / BedtimeNotificationHelper.kt
-│
-├── data/
-│   ├── AlarmRepository.kt / SleepLogRepository.kt / SleepTagRepository.kt / AuthRepository.kt
-│   └── local/                 # Room entities, DAOs, database, migrations, type converters
-│       ├── Alarm.kt, SleepLog.kt, SleepTag.kt (+ Dao counterparts)
-│       ├── TuLogsDatabase.kt, Migrations.kt, Coverters.kt
-│
-├── di/                        # Hilt modules (AuthModule, DatabaseModule)
-│
-├── ui/                        # Compose screens + ViewModels, one package per feature
-│   ├── auth/       — sign in / sign up
-│   ├── home/       — home dashboard, bottom navigation
-│   ├── alarms/     — alarm list & editor
-│   ├── tags/       — NFC tag registration
-│   ├── week/       — weekly sleep history
-│   ├── settings/   — account/settings
-│   └── theme/      — Compose theme, color, typography
-│
-└── util/                      # Shared formatting helpers (e.g. sleep duration formatting)
+```text
+app/
+├── src/main/java/com/lysanderuy/tulogs/
+│   ├── MainActivity.kt       Navigation, sign-in and foreground scans
+│   ├── TuLogsApplication.kt  Hilt application entry point
+│   ├── alarm/                Scheduling, ringing and screen-off tracking
+│   ├── nfc/                  Tag identification, bedtime confirmation and wake handling
+│   ├── data/                 Repositories and local Room database
+│   ├── di/                   Firebase and Room bindings
+│   ├── ui/                   Compose screens, view models and theme
+│   └── util/                 Time and duration formatting
+├── src/test/                 Local JVM tests
+├── src/androidTest/          Device tests and migration checks
+└── schemas/                  Exported Room schemas
 ```
 
-Other notable paths:
+## How a night is logged
 
-- `app/schemas/` — Room-exported database schemas, used by migration tests in `androidTest`.
-- `app/src/test/`, `app/src/androidTest/` — unit and instrumented tests.
-- `gradle/libs.versions.toml` — centralized dependency version catalog.
+A Bedtime scan in the open app starts a session immediately. When Android delivers the scan in the background, TuLogs asks for confirmation first. The [tracking service](app/src/main/java/com/lysanderuy/tulogs/alarm/ScreenTrackingService.kt) records the first time the screen switches off after bedtime.
 
-## Building
+The [Wake tag handler](app/src/main/java/com/lysanderuy/tulogs/nfc/WakeTagHandler.kt) stops the alarm and closes any open session. Session length runs from bedtime to the Wake scan. Time to first screen-off is a separate estimate of how long it took to fall asleep.
 
-```bash
-./gradlew assembleDebug   # or gradlew.bat on Windows
-```
+Firebase handles sign-in. Alarms, tag assignments and sleep logs stay in the phone’s Room database, grouped by account.
 
-Requires a `google-services.json` under `app/` (Firebase project config) — already present in this repo for the configured Firebase project.
+## Documentation
 
-### Tests
-
-```bash
-./gradlew test                 # unit tests
-./gradlew connectedAndroidTest  # instrumented tests (Room migrations, etc.), requires a device/emulator
-```
+The [documentation index](docs/README.md) covers the product brief, requirements and visual design. See [architecture](docs/architecture.md) for scan handling and scheduling, or [development](docs/development.md) for Android setup and device checks.
